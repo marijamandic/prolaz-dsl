@@ -1,97 +1,186 @@
-# Predlog projekta: DSL za semafore na raskrsnici
+# Prolaz - predlog projekta
 
-Predlog - tekstualni jezik za opis raskrsnice i rada njenih semafora. Alat proverava da li je opisani plan bezbedan, a zatim od njega generiše vremenski dijagram, animaciju i izveštaj simulacije.
+- Predmet: Jezici specifični za domen
+- Tim: Ana Poparić, Marija Mandić
 
-**Tim:** Ana Poparić, Marija Mandić
+## Uvod i motivacija
 
-## Motivacija
+Prvenstvo prolaza na raskrsnici je obavezan deo obuke u auto-školi. Učenici ga često vežbaju na papiru: slika prikazuje raskrsnicu sa numerisanim vozilima, a zadatak je napisati redosled kojim vozila prolaze. Redosled zavisi od više pravila koja važe istovremeno: znakova, pravila desne strane, levog skretanja, vozila na šinama i vozila sa uključenim plavim svetlom.
 
-Plan rada semafora mora da poštuje više pravila odjednom: sukobljeni smerovi ne smeju zajedno da imaju zeleno, pešaci moraju da stignu da pređu ulicu, a čekanje ne sme da bude predugo. Takve greške se teško uočavaju u tabeli sa vremenima ili u kodu opšte namene.
+Na času predavač objašnjava zašto je neki odgovor tačan. Kod kuće tog objašnjenja nema: sa papira se ne vidi koje je pravilo prekršeno, a ni da li zadatak ima više ispravnih redosleda. Pravljenje novih zadataka je takođe sporo, jer za svaku situaciju treba nacrtati sliku, odrediti rešenje i napisati objašnjenje. Kada se u situaciji promeni jedan znak, sve troje mora ponovo da se uradi i lako prestane da se slaže.
 
-Naš jezik koristi pojmove iz samog domena (smer, prelaz, sukob, faza), pa plan može da napiše i pročita i neko ko nije programer. Projekat je edukativna simulacija i nije namenjen upravljanju pravim semaforima.
+Predlažemo jezik specifičan za domen u kome se deklarativno opisuju i saobraćajne situacije i pravila prvenstva prolaza. Slika, tačan redosled, objašnjenje i interaktivna vežba nastaju automatski iz tog opisa.
 
-## Primer jezika
+## Šta Prolaz radi
 
-Korisnik opisuje raskrsnicu u fajlu sa ekstenzijom `.semafor`. Sintaksa je predlog i može da se menja tokom izrade.
+Prolaz se sastoji od dva povezana jezika: jednog za situacije i jednog za pravila. U fajlu sa ekstenzijom `.prolaz` autor zadatka opisuje:
 
+- oblik raskrsnice (četiri kraka ili T-raskrsnica) i put sa prvenstvom prolaza, koji može i da skreće;
+- znakove na ostalim prilazima (`ustupi`, `stop`);
+- vozila na svakom prilazu, redom kojim stoje u koloni, sa brojem, vrstom i smerom kretanja;
+- da li vozilo ima uključeno plavo svetlo;
+- opciono, redosled koji autor očekuje.
+
+Autor **ne upisuje rešenje**. Alat ga računa iz pravila saobraćaja, koja se zadaju u posebnom fajlu sa ekstenzijom `.pravila`. Svako pravilo ima naziv, član i stav zakona, uslov i ishod. Tako predavač može da pročita i proveri pravila bez poznavanja programiranja, a za propise druge države dovoljan je drugi fajl.
+
+**Autor** je osoba koja na našem jeziku piše zadatke, na primer predavač u auto-školi. Početnu zbirku zadataka napisaćemo mi. **Učenik** ne piše kod, već rešava gotovu vežbu u pregledaču.
+
+Na osnovu opisa, alat treba da:
+
+1. **proveri opis** i prijavi greške (videti [Semantičke provere](#semantičke-provere));
+2. **izračuna sve ispravne redoslede** i razlog za svako ustupanje prolaza, a prijavi i situaciju u kojoj pravila ne određuju ko prolazi prvi;
+3. **generiše** interaktivnu HTML vežbu i radni list za štampu, sa rešenjima na posebnoj strani;
+4. **pravi nove nasumične situacije** koje imaju tačno jedan ispravan redosled, pa učenik uvek ima šta da vežba;
+5. **pruži podršku za editor** VS Code: bojenje sintakse, dopunu koda i prikaz grešaka iz tačke 1 direktno u editoru.
+
+Jezik planiramo da implementiramo pomoću biblioteke **textX**, a projekat da spakujemo kao Python paket koji se instalira alatom `pip` i ima komandu `prolaz`. Jezici i generatori biće registrovani u `pyproject.toml`, pa će moći da se koriste i preko komande `textx`:
+
+```sh
+textx check primer.prolaz
+textx generate primer.prolaz --target vezba
+textx generate primer.prolaz --target radni-list
 ```
-intersection "Centar" {
-  signal sever_jug    traffic 12 per min
-  signal istok_zapad  traffic 8 per min
 
-  crossing pesaci_istok  length 12 m
-  crossing pesaci_sever  length 12 m
+### Kako nastaje rešenje
 
-  conflict sever_jug with istok_zapad, pesaci_sever
-  conflict istok_zapad with pesaci_istok
+Provere, računanje redosleda i generatori rade nad istim modelom, pa slika, rešenje i objašnjenje ne mogu da se raziđu:
 
-  phase A 30s: green sever_jug, pesaci_istok
-  phase B 25s: green istok_zapad, pesaci_sever
+```text
+situacije (.prolaz)  --(textX)--\                              /--> interaktivna vežba (HTML)
+                                 >--> provere --> redosled -->
+pravila   (.pravila) --(textX)--/                              \--> radni list i rešenja
+```
 
-  yellow 3s
-  all red 2s
-  max red 45s
+Za svaka dva vozila čije se putanje ukrštaju alat određuje ko kome ustupa prolaz i po kom pravilu:
+
+1. Pravila se proveravaju redom kojim su napisana.
+2. Svako pravilo se proverava u oba smera: jednom je prvo vozilo `A`, a drugo `B`, a zatim obrnuto.
+3. Primenjuje se prvo pravilo čiji je uslov ispunjen u jednom od smerova.
+
+Ispravni su svi redosledi koji poštuju sva dobijena ustupanja i redosled vozila u koloni. Broj ispravnih redosleda može biti:
+
+- **jedan:** pravila potpuno određuju rešenje;
+- **više:** neka vozila mogu da prođu bilo kojim redom, pa vežba prihvata svaki ispravan odgovor;
+- **nijedan:** vozila čekaju jedno drugo u krug.
+
+Primer za poslednji slučaj je raskrsnica bez znakova na koju istovremeno stignu četiri vozila, po jedno sa svake strane, i sva idu pravo. Pravilo desne strane i tada važi, ali svako vozilo ima drugo vozilo sa svoje desne strane, pa svako nekoga čeka. Vozači tada moraju da se dogovore, i alat to posebno prijavljuje.
+
+## Primer
+
+Sledeći primer pokazuje kako zamišljamo zbirku sa dve situacije. U prvoj glavni put skreće, a policijsko vozilo nema uključeno plavo svetlo, pa za njega važe ista pravila kao za ostala vozila. U drugoj nema znakova, a jedno vozilo je tramvaj.
+
+```text
+zbirka "Prvenstvo prolaza" {
+
+    situacija "Policija bez plavog svetla" {
+        glavni_put jug - istok        // glavni put skreće
+        ustupi sever
+        ustupi zapad
+
+        sa zapad: 1 policija pravo    // plavo svetlo nije uključeno
+        sa istok: 2 automobil pravo, 5 automobil pravo   // kolona
+        sa sever: 3 automobil pravo
+        sa jug:   4 automobil pravo
+
+        ocekuj redosled 2, 5, 4, 1, 3
+    }
+
+    situacija "Tramvaj na raskrsnici bez znakova" {
+        sa istok: 1 automobil pravo
+        sa jug:   2 tramvaj pravo
+        sa zapad: 3 automobil levo
+    }
 }
 ```
 
-- **signal:** smer kretanja vozila i očekivani broj vozila u minuti.
-- **crossing:** pešački prelaz i njegova dužina.
-- **conflict:** smerovi i prelazi koji ne smeju istovremeno da imaju zeleno.
-- **phase:** period u kom navedeni smerovi i prelazi imaju zeleno.
-- **yellow, all red:** trajanje žutog i pauze u kojoj svi imaju crveno, posle svake faze.
-- **max red:** najduže dozvoljeno trajanje crvenog.
+Uključeno plavo svetlo navodi se posle smera kretanja:
 
-Faze se ponavljaju ukrug. Ciklus u primeru traje 65 s: 30 s i 25 s zelenog i dva prelaza od po 5 s.
+```text
+sa zapad: 1 policija pravo plavo_svetlo
+```
+
+Pravila na koja se situacije oslanjaju zamišljamo ovako. `A` i `B` su dva vozila čije se putanje ukrštaju:
+
+```text
+propis "Srbija" {
+    pravilo "Plavo svetlo" clan 108 stav 7 {
+        kada B ima_plavo_svetlo i A ne ima_plavo_svetlo
+        onda A_propusta_B
+    }
+    pravilo "Put sa prvenstvom" clan 47 stav 4 {
+        kada B je_na_glavnom_putu i A ne je_na_glavnom_putu
+        onda A_propusta_B
+    }
+    pravilo "Tramvaj" clan 47 stav 3 {
+        kada B je_tramvaj i A ne je_tramvaj
+        onda A_propusta_B
+    }
+    pravilo "Desna strana" clan 47 stav 1 {
+        kada B dolazi_sa_desne_strane
+        onda A_propusta_B
+    }
+    pravilo "Levo skretanje" clan 47 stav 2 {
+        kada A skrece_levo i B dolazi_iz_suprotnog_smera i B ne skrece_levo
+        onda A_propusta_B
+    }
+}
+```
+
+U drugoj situaciji rešenje nije navedeno, a alat ga sam određuje: **2, 1, 3**. Vozila 1 i 3 propuštaju tramvaj, a vozilo 3 propušta i vozilo 1, jer skreće levo, a vozilo 1 mu dolazi iz suprotnog smera.
+
+Provere se dešavaju u dva trenutka. `ocekuj` se proverava nad samim opisom, pre generisanja, pa autor odmah saznaje ako se njegovo rešenje ne slaže sa pravilima. Odgovor učenika proverava se kasnije, u generisanoj vežbi.
+
+U vežbi učenik klikće vozila redom kojim prolaze. Ako u prvoj situaciji odgovori `1, 2, 5, 4, 3`, dobija objašnjenje:
+
+```text
+Redosled nije ispravan.
+Vozilo 1 mora da propusti vozilo 4, jer je vozilo 4 na putu sa prvenstvom prolaza.
+
+Ispravan redosled: 2, 5, 4, 1, 3
+```
+
+Autor ne mora da crta sliku, određuje rešenje ni da piše objašnjenje. Sve to sledi iz opisa situacije.
 
 ## Semantičke provere
 
-Posle provere sintakse alat proverava smisao plana i za svaki problem prikazuje poruku sa mestom u fajlu:
+**Greške u situaciji:**
 
-1. Sukobljeni smerovi i prelazi nemaju zeleno u istoj fazi.
-2. Svaki smer i prelaz dobija zeleno bar u jednoj fazi.
-3. Zeleno za pešake traje dovoljno za dužinu prelaza.
-4. Crveno ni za koga ne traje duže od `max red`.
-5. Zeleno je dovoljno dugo za očekivani broj vozila (upozorenje).
+- dva vozila imaju isti broj;
+- vozilo je na kraku koji ne postoji ili skreće u njega;
+- glavni put nema tačno dva kraka;
+- na istom prilazu su dva znaka;
+- očekivani redosled nije ispravan.
 
-Na primer, ako se `pesaci_istok` doda u fazu B, alat prijavljuje:
+**Greške u pravilima:**
 
-```
-Faza B: pesaci_istok i istok_zapad su u sukobu, a imaju zeleno istovremeno.
-```
+- putanje dva vozila se ukrštaju, a nijedno pravilo ne određuje ko ima prednost;
+- isto pravilo traži da oba vozila propuste jedno drugo.
 
-## Šta se generiše
+**Upozorenja:**
 
-Od ispravnog opisa nastaje HTML stranica koja radi bez servera i sadrži:
+- pravila ne određuju ko prolazi prvi, jer vozila čekaju jedno drugo u krug;
+- pravilo se ne primenjuje ni u jednoj situaciji u zbirci.
 
-- **Vremenski dijagram:** boje svetla za svaki smer i prelaz tokom jednog ciklusa.
-- **Animaciju:** raskrsnicu odozgo, sa semaforima, vozilima i pešacima.
-- **Izveštaj simulacije:** prosečno čekanje i najduži red vozila po smeru, za poređenje različitih planova.
+## Obim
 
-Predviđene komande su:
+Osnovna verzija podržava jednu raskrsnicu sa tri ili četiri kraka, znakove, kolone vozila, automobil, autobus, trolejbus, tramvaj i vozila sa uključenim plavim svetlom. Razvijaćemo je ovim redom:
 
-```bash
-textx check centar.semafor
-textx generate centar.semafor --target html
-```
+1. automobili, znakovi, glavni put, desna strana i levo skretanje, od opisa do jednostavne vežbe;
+2. tramvaj, plavo svetlo i kolone vozila;
+3. radni list, nasumične situacije i potpuna podrška za editor.
 
-## Tehnologije i organizacija
+Ako ostane vremena, dodaćemo semafore, kružni tok i pešake.
 
-- **Jezik i provere:** Python i textX.
-- **Generator:** Jinja2 šabloni, HTML, SVG i JavaScript.
-- **Podrška za editor:** ekstenzija za VS Code sa bojenjem sintakse, dopunom koda i prikazom grešaka.
-- **Testovi:** pytest, sa ispravnim i neispravnim primerima raskrsnica.
-- **Instalacija:** paket sa `pyproject.toml`, preko `pip`-a direktno iz repozitorijuma.
-- **Organizacija:** javni GitHub repozitorijum, zadaci kao issue-i, Kanban tabla i MIT licenca.
+Početni fajl sa pravilima biće zasnovan na Zakonu o bezbednosti saobraćaja na putevima Republike Srbije. Pravila su pojednostavljena za potrebe vežbanja: `plavo_svetlo` označava vozilo sa prvenstvom prolaza koje daje propisane posebne znakove, što po zakonu po pravilu uključuje i sirenu. Alat ne zamenjuje obuku u auto-školi.
 
-## Obim i podela posla
+## Podela posla
 
-Osnovna verzija podržava jednu raskrsnicu sa četiri kraka i fazama fiksnog trajanja.
-
-| Oblast | Članica 1 | Članica 2 |
+| Oblast | Ana Poparić | Marija Mandić |
 | --- | --- | --- |
-| Gramatika | Smerovi, prelazi i sukobi | Faze, trajanja i saobraćaj |
-| Semantičke provere | 1 i 2 | 3, 4 i 5 |
-| Generisani sadržaj | Animacija | Simulacija, vremenski dijagram i izveštaj |
+| Jezik | Jezik za situacije (`.prolaz`) | Jezik za pravila (`.pravila`) |
+| Semantičke provere | Provere situacija | Provere pravila i očekivanog redosleda |
+| Obrada modela | Crtanje raskrsnice i putanja vozila | Računanje redosleda i objašnjenja |
+| Generisani sadržaj | Interaktivna HTML vežba | Radni list i nasumične situacije |
 | Podrška za VS Code | Bojenje sintakse | Dopuna koda i prikaz grešaka |
 
-Testove, primere, pakovanje i dokumentaciju radimo zajedno.
+Zajedno radimo povezivanje dva jezika, početnu zbirku zadataka, testove, pakovanje i dokumentaciju.

@@ -1,7 +1,7 @@
 # Prolaz - predlog projekta
 
 - Predmet: Jezici specifični za domen
-- Tim: Ana Poparić, Marija Mandić
+- Tim: Ana Poparić (R2 37/20226), Marija Mandić (R2 48/2026)
 
 ## Uvod i motivacija
 
@@ -21,7 +21,7 @@ Prolaz se sastoji od dva povezana jezika: jednog za situacije i jednog za pravil
 - da li vozilo ima uključeno plavo svetlo;
 - opciono, redosled koji autor očekuje.
 
-Autor **ne upisuje rešenje**. Alat ga računa iz pravila saobraćaja, koja se zadaju u posebnom fajlu sa ekstenzijom `.pravila`. Svako pravilo ima naziv, član i stav zakona, uslov i ishod. Tako predavač može da pročita i proveri pravila bez poznavanja programiranja, a za propise druge države dovoljan je drugi fajl.
+Autor **ne upisuje rešenje**. Alat ga računa iz pravila saobraćaja, koja se zadaju u posebnom fajlu sa ekstenzijom `.pravila`. Svako pravilo ima naziv, član i stav zakona na koji se oslanja (ako postoji), uslov (`kada`) i posledicu (`onda`), odnosno ko koga propušta. Tako predavač može da pročita i proveri pravila bez poznavanja programiranja.
 
 **Autor** je osoba koja na našem jeziku piše zadatke, na primer predavač u auto-školi. Početnu zbirku zadataka napisaćemo mi. **Učenik** ne piše kod, već rešava gotovu vežbu u pregledaču.
 
@@ -53,9 +53,13 @@ pravila   (.pravila) --(textX)--/                              \--> radni list i
 
 Za svaka dva vozila čije se putanje ukrštaju alat određuje ko kome ustupa prolaz i po kom pravilu:
 
-1. Pravila se proveravaju redom kojim su napisana.
-2. Svako pravilo se proverava u oba smera: jednom je prvo vozilo `A`, a drugo `B`, a zatim obrnuto.
-3. Primenjuje se prvo pravilo čiji je uslov ispunjen u jednom od smerova.
+1. Pravila se proveravaju redom kojim su napisana, od najjačeg ka najslabijem.
+2. Pravilo ne zna unapred koje vozilo treba da propusti drugo, pa se proverava dva puta: jednom je prvo vozilo `A`, a drugo `B`, a zatim obrnuto.
+3. Čim se nađe pravilo čiji je uslov ispunjen, ono odlučuje, a ostala se ne gledaju.
+
+Na primer, auto i tramvaj dolaze na raskrsnicu bez znakova, a auto dolazi tramvaju sa desne strane. Pravilo „Tramvaj“ je napisano pre pravila „Desna strana“, pa ono odlučuje i auto propušta tramvaj.
+
+Dva vozila koja iz suprotnih smerova skreću levo prolaze jedno pored drugog, pa se njihove putanje ne smatraju ukrštenim.
 
 Ispravni su svi redosledi koji poštuju sva dobijena ustupanja i redosled vozila u koloni. Broj ispravnih redosleda može biti:
 
@@ -107,19 +111,19 @@ propis "Srbija" {
         kada B ima_plavo_svetlo i A ne ima_plavo_svetlo
         onda A_propusta_B
     }
-    pravilo "Put sa prvenstvom" clan 47 stav 4 {
+    pravilo "Put sa prvenstvom" {               // sledi iz saobraćajnog znaka
         kada B je_na_glavnom_putu i A ne je_na_glavnom_putu
         onda A_propusta_B
     }
-    pravilo "Tramvaj" clan 47 stav 3 {
+    pravilo "Tramvaj" clan 47 stav 5 {
         kada B je_tramvaj i A ne je_tramvaj
         onda A_propusta_B
     }
-    pravilo "Desna strana" clan 47 stav 1 {
+    pravilo "Desna strana" clan 47 stav 3 {
         kada B dolazi_sa_desne_strane
         onda A_propusta_B
     }
-    pravilo "Levo skretanje" clan 47 stav 2 {
+    pravilo "Levo skretanje" clan 47 stav 4 {
         kada A skrece_levo i B dolazi_iz_suprotnog_smera i B ne skrece_levo
         onda A_propusta_B
     }
